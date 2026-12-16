@@ -26,6 +26,7 @@ from ..core import audit, config, plat
 from ..core.errors import PanelError
 from ..core.shell import EMAIL
 from ..extensions import Raw, load_extensions, registry
+from ..mail import history, reports
 from ..system import daemon, dashboard, jobs, notify, updater
 from . import sitehost
 
@@ -226,6 +227,7 @@ class Handler(BaseHTTPRequestHandler):
                 limiter.ok(ip)
                 audit.log("login", ip=ip, mfa=False, user=config.cfg["admin"]["username"])
                 notify.visit(ip)
+                reports.on_login(ip, self.headers.get("User-Agent"), config.cfg["admin"]["username"], False)
                 self._set_session(r["session"])
             return r
         if step == "send":
@@ -235,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
             limiter.ok(ip)
             audit.log("login", ip=ip, mfa=True, user=config.cfg["admin"]["username"])
             notify.visit(ip)
+            reports.on_login(ip, self.headers.get("User-Agent"), config.cfg["admin"]["username"], True)
             self._set_session(r["session"])
             return r
         if step == "logout":
@@ -356,6 +359,7 @@ def _privacy_route(self, parts, method, params, ip):
         return {
             "config": config.public(),
             "audit_events": audit.tail(5000),
+            "sign_ins": history.panel_logins(),
             "note": "Secrets are masked. Sessions are memory-only and not exported.",
         }
     if parts == ["delete"]:
@@ -583,7 +587,7 @@ def make_server(host, port):
     return Server((host, port), Handler)
 
 
-def serve():
+def serve(host=None, port=None):
     config.reload()
     if not config.has_admin():
         sys.exit("No admin account yet. Run: whasp init")
@@ -591,11 +595,12 @@ def serve():
     audit.prune()
     dashboard.start_monitor()
     updater.start_checker()
+    reports.start()
     try:
         sitehost.start()  # built-in website engine (idle unless a site is enabled)
     except Exception as e:
         print(f"site engine not started: {e}", file=sys.stderr)
-    host, port = config.cfg["host"], int(config.cfg["port"])
+    host, port = host or config.cfg["host"], int(port or config.cfg["port"])
     srv = make_server(host, port)
     tls = bool(config.cfg["tls_cert"] and config.cfg["tls_key"])
     if tls:

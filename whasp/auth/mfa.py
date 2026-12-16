@@ -9,21 +9,17 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import os
 import secrets
-import smtplib
 import socket
-import ssl
 import struct
-import sys
 import threading
 import time
 import urllib.parse
-from email.message import EmailMessage
 
 from ..core import config
 from ..core.errors import PanelError
 from ..core.shell import EMAIL
+from ..mail import transport
 
 __all__ = [
     "disable",
@@ -119,31 +115,7 @@ def totp_check(secret, code, after=0):
 
 # ---------- e-mail
 def send_mail(to, subject, body):
-    s = config.cfg["smtp"]
-    if s.get("host") == "console" and os.environ.get("WHASP_DEV") == "1":  # dev/test only
-        print(f"[dev mail] to={to} subject={subject}\n{body}", file=sys.stderr, flush=True)
-        return
-    if not s.get("host") or not s.get("from"):
-        raise PanelError("SMTP is not configured: set smtp.host and smtp.from (see README, 'Multi-factor sign-in')")
-    msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = s["from"], to, subject
-    msg.set_content(body)
-    port, sec = int(s.get("port") or 587), s.get("security", "starttls")
-    try:
-        ctx = ssl.create_default_context()
-        cli = (
-            smtplib.SMTP_SSL(s["host"], port, timeout=15, context=ctx)
-            if sec == "ssl"
-            else smtplib.SMTP(s["host"], port, timeout=15)
-        )
-        with cli:
-            if sec == "starttls":
-                cli.starttls(context=ctx)
-            if s.get("user"):
-                cli.login(s["user"], s.get("password", ""))
-            cli.send_message(msg)
-    except (OSError, smtplib.SMTPException) as e:
-        raise PanelError(f"could not send e-mail ({type(e).__name__})", 502)
+    return transport.send(to, subject, body)
 
 
 def _mail_code(to, purpose):
@@ -227,13 +199,14 @@ def verify_login(cid, method, code):
 
 # ---------- enrolment (needs a signed-in session)
 def status():
-    s, e = config.cfg["smtp"], _m().get("email", "")
+    src, e = transport.effective()[1], _m().get("email", "")
     masked = e[0] + "***@" + e.split("@")[1] if "@" in e else ""
     return {
         "totp": bool(_m().get("totp_enabled")),
         "email": bool(_m().get("email_enabled")),
         "email_address": masked,
-        "smtp_configured": bool(s.get("host") and s.get("from")),
+        "smtp_configured": src != "none",
+        "smtp_source": src,
     }
 
 

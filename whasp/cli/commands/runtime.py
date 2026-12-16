@@ -20,10 +20,7 @@ def cmd_serve(a):
     from ...server.app import serve
 
     ensure_admin()
-    if getattr(a, "host", None):
-        config.cfg["host"] = a.host
-    if getattr(a, "port", None):
-        config.cfg["port"] = a.port
+    host, port = getattr(a, "host", None), getattr(a, "port", None)
     if getattr(a, "open", False):
         import threading
         import webbrowser
@@ -34,12 +31,12 @@ def cmd_serve(a):
             1.5,
             lambda: webbrowser.open(
                 urls(
-                    "127.0.0.1" if config.cfg["host"] in ("0.0.0.0", "::") else config.cfg["host"],
-                    int(config.cfg["port"]),
+                    "127.0.0.1" if (host or config.cfg["host"]) in ("0.0.0.0", "::") else (host or config.cfg["host"]),
+                    int(port or config.cfg["port"]),
                 )[0]
             ),
         ).start()
-    serve()
+    serve(host, port)
 
 
 def cmd_start(a):

@@ -209,25 +209,69 @@ def _win_ssh_remove():
     ]
 
 
-def _smtp_local():
-    """After a local mail server is installed, point the panel's SMTP settings at it (only if nothing is configured)."""
+def _mail_ready():
+    """After a local mail server is installed, report whether the panel can use it. Nothing is written to the settings:
+    the panel finds a server on 127.0.0.1:25 by itself."""
 
     def step():
-        import socket
+        import time
 
-        s = config.cfg["smtp"]
-        if s.get("host"):
-            return "SMTP settings were already filled in: left unchanged."
-        s.update(
-            host="127.0.0.1",
-            port=25,
-            security="none",
-            user="",
-            password="",
-            **{"from": "whasp@" + (socket.getfqdn() or "localhost")},
-        )
-        config.save()
-        return "Panel SMTP now points at the local mail server (127.0.0.1:25). Settings > Two-step sign-in can use it."
+        from ..mail import transport
+
+        for _ in range(10):  # the service needs a moment to open its port
+            if transport.local_listening():
+                return "The mail server is listening on 127.0.0.1:25. Open the Mail page to add a domain and send a test message."
+            time.sleep(1)
+        return "The mail server is installed but not listening on port 25 yet. Check Services, then open the Mail page."
+
+    return step
+
+
+def _postfix_preseed():
+    """Answer Postfix's install questions up front (Internet Site, this machine's name) so apt never waits for input."""
+
+    def step():
+        import re
+        import socket
+        import subprocess
+
+        if not plat.which("debconf-set-selections"):
+            return "debconf is not available: Postfix keeps its package defaults."
+        name = re.sub(r"[^A-Za-z0-9.-]", "", socket.getfqdn() or "localhost") or "localhost"
+        sel = f"postfix postfix/main_mailer_type select Internet Site\npostfix postfix/mailname string {name}\n"
+        subprocess.run(["debconf-set-selections"], input=sel, text=True, timeout=30, check=False)
+        return f"Postfix will install as an Internet Site named {name}."
+
+    return step
+
+
+def _mail_configure():
+    """Let the panel's mail manager take over Postfix (vmail user, lookup tables, TLS, DKIM hooks)."""
+
+    def step():
+        from ..core.errors import PanelError
+        from ..mail import postfix
+
+        try:
+            return postfix.configure()
+        except PanelError as e:
+            return f"Mail setup needs a second look: {e.message}"
+
+    return step
+
+
+def _dkim_configure():
+    def step():
+        from ..core.errors import PanelError
+        from ..mail import postfix
+
+        out = []
+        for dom, v in postfix.state()["domains"].items():
+            try:
+                out.append(postfix.dkim_enable(dom))
+            except PanelError as e:
+                out.append(f"{dom}: {e.message}")
+        return "\n".join(out) or "DKIM is installed. Add a domain on the Mail page and it is signed automatically."
 
     return step
 
@@ -608,7 +652,13 @@ CATALOG = [
         "A mail server on this machine. Lets the panel send e-mail (sign-in codes, alerts) and your sites send their own mail.",
         "You want e-mail sign-in codes or your apps send mail (password resets, contact forms) and you have no outside mail service.",
         "You already use an outside SMTP service (Gmail, Mailgun, your host): fill it in under Settings instead.",
-        {"apt": ["postfix"], "dnf": ["postfix"], "zypper": ["postfix"], "pacman": ["postfix"], "apk": ["postfix"]},
+        {
+            "apt": ["postfix", "libsasl2-modules"],
+            "dnf": ["postfix", "cyrus-sasl-plain"],
+            "zypper": ["postfix"],
+            "pacman": ["postfix"],
+            "apk": ["postfix"],
+        },
         units=["postfix"],
         bins=["postfix", "postconf"],
         ports=[25],
@@ -620,6 +670,28 @@ CATALOG = [
         win_note="Windows has no built-in mail server: this installs hMailServer through Chocolatey (install Chocolatey first). Set its administrator password in the hMailServer Administrator tool afterwards.",
         data=True,
         icon="mail",
+    ),
+    _e(
+        "opendkim",
+        "DKIM signing (OpenDKIM)",
+        "Tools",
+        "Signs outgoing mail with a key tied to your domain so Gmail, Outlook and others trust it. Used by the Mail page.",
+        "You send mail from your own domain with the local mail server (Postfix).",
+        "You send through an outside SMTP service that signs mail for you.",
+        {
+            "apt": ["opendkim", "opendkim-tools"],
+            "dnf": ["opendkim"],
+            "zypper": ["opendkim"],
+            "pacman": ["opendkim"],
+            "apk": ["opendkim", "opendkim-utils"],
+        },
+        units=["opendkim"],
+        bins=["opendkim", "opendkim-genkey"],
+        ports=[8891],
+        size="about 2 MB",
+        url="http://www.opendkim.org/",
+        win_note="DKIM signing through the panel is Linux only. hMailServer has its own DKIM settings.",
+        icon="key",
     ),
 ]
 BY_ID = {e["id"]: e for e in CATALOG}
@@ -888,7 +960,7 @@ def install_plan(id):
         if _wunits(e):
             steps.append(_allow_existing_win(e))
         if e["id"] == "postfix":
-            steps.append(_smtp_local())
+            steps.append(_mail_ready())
         return title, steps, {}
     pkgs = _pkgs(e, pm)
     if not pkgs:
@@ -896,6 +968,8 @@ def install_plan(id):
     env = {"DEBIAN_FRONTEND": "noninteractive", "NEEDRESTART_MODE": "a", "LC_ALL": "C"}
     steps = []
     if pm == "apt":
+        if e["id"] == "postfix":
+            steps.append(_postfix_preseed())
         steps += [["apt-get", "update"], ["apt-get", "install", "-y", "-o", "Dpkg::Options::=--force-confold", *pkgs]]
     elif pm == "dnf":
         steps += [[plat.which("dnf") and "dnf" or "yum", "install", "-y", *pkgs]]
@@ -918,6 +992,10 @@ def install_plan(id):
             "",
         )
         steps.append(_enable_now(e, other))
+    if e["id"] == "postfix":
+        steps += [_mail_configure(), _mail_ready()]
+    elif e["id"] == "opendkim":
+        steps.append(_dkim_configure())
     return f"Install {e['title']}", steps, env
 
 

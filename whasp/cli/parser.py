@@ -6,7 +6,7 @@ import argparse
 
 from .._version import __version__
 from ..deploy.setup import MODES
-from .commands import account, deploy, extensions, runtime, software, system
+from .commands import account, deploy, extensions, mail, runtime, software, system
 
 __all__ = ["build_parser"]
 
@@ -59,6 +59,15 @@ def _account(sp) -> None:
     p.add_argument("action", nargs="?", default="status", choices=["status", "reset", "test-email"])
     p.add_argument("to", nargs="?")
     p.set_defaults(f=account.cmd_mfa)
+    p = sp.add_parser("mail", help="mail status, send a message or an access report")
+    p.add_argument("action", nargs="?", default="status", choices=["status", "send", "report"])
+    p.add_argument("to", nargs="?")
+    p.add_argument("--from", dest="sender")
+    p.add_argument("--subject")
+    p.add_argument("--body")
+    p.add_argument("--days", type=int)
+    p.add_argument("--pdf", metavar="FILE", help="save the access report as PDF instead of sending it")
+    p.set_defaults(f=mail.cmd_mail)
     p = sp.add_parser("privacy", help="export or delete stored personal data")
     p.add_argument("action", choices=["export", "delete"])
     p.add_argument("--yes", action="store_true")

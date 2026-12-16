@@ -75,13 +75,26 @@ DEFAULTS = {
     "audit_retention_days": 90,  # older audit lines are deleted at start-up
     "mfa": {"totp_secret": "", "totp_enabled": False, "totp_last": 0, "email": "", "email_enabled": False},
     "smtp": {"host": "", "port": 587, "security": "starttls", "user": "", "password": "", "from": ""},
+    "mail": {
+        "system_from": "",  # address the panel sends its own mail from, e.g. no-reply@nr.example.com
+        "system_name": "whasp",
+        "hostname": "",  # mail server host name used in the SMTP greeting (HELO), e.g. mail.example.com
+        "public_ip": "",  # this server's public address, used in SPF records
+        "relay": {"host": "", "port": 587, "user": "", "password": ""},  # smart host for the local mail server
+        "reports": {"to": "", "login": "off", "digest": "off", "pdf": True, "system_logins": True},
+    },
     "waf": {"enabled": False, "ips_deny": [], "ips_allow": [], "agents": [], "paths": [], "builtin": True},  # Security > WAF
     "tamper_interval": 60,  # minutes between background scans of protected folders (Security > Tamper protection)
     "desktop": {"user": "", "geometry": "1280x720", "mem_max_mb": 600},  # optional Linux-only GUI session
 }
 EMAIL_RX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 DOMAIN_PART_RX = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$|^localhost$")
-SECRET_PATHS = (("admin", "password_hash"), ("mfa", "totp_secret"), ("smtp", "password"))
+SECRET_PATHS = (
+    ("admin", "password_hash"),
+    ("mfa", "totp_secret"),
+    ("smtp", "password"),
+    ("mail", "relay", "password"),
+)
 
 cfg = {}  # live config shared by all modules
 _mtime = 0

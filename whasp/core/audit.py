@@ -76,9 +76,9 @@ def prune(days=None):
 
 
 def erase():
-    """Delete every audit file. Returns how many files were removed."""
+    """Delete every audit and sign-in history file. Returns how many files were removed."""
     n = 0
-    for f in config.LOGDIR.glob("audit.log*"):
+    for f in [*config.LOGDIR.glob("audit.log*"), *config.LOGDIR.glob("logins.*")]:
         f.unlink()
         n += 1
     return n

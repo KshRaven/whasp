@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.2.0
+- Added a Mail page: status and health checks, inbox, compose, hosted domains, mailboxes, forwarding aliases, DNS records with a public DNS check, smart host, queue and log.
+- Added Postfix management on Linux with DKIM signing through OpenDKIM, and an OpenDKIM catalog entry.
+- Added sign-in alerts and weekly or monthly access reports with a PDF attachment, covering panel, SSH and Remote Desktop sign-ins.
+- Added the `whasp mail` command and `docs/MAIL.md`.
+- Changed outgoing mail to use a mail server on 127.0.0.1:25 automatically when no SMTP server is configured.
+- Changed privacy export and delete to include the sign-in history.
+- Fixed an installed mail server showing as "Install a mail server" in Settings.
+- Fixed `whasp web --host` and `--port` being ignored.
+- Fixed `scripts/dev/test.ps1` and `demo.ps1` failing with a call depth overflow in PowerShell.
+
 ## 0.1.0
 - Added a Firewall (WAF) extension under Security: request rules for SQL injection, script injection, path traversal, bad agents, geo and IP lists, with a rule tester and a generated nginx snippet applied after `nginx -t`.
 - Added Tamper protection under Security: snapshots protected folders, scans them on a schedule (`tamper_interval`, minutes) and raises a notification for added, removed or changed files; optional `chattr +i` locking on Linux.

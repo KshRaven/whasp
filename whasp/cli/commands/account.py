@@ -8,6 +8,7 @@ import sys
 from ...auth import mfa
 from ...core import audit, config, plat
 from ...core.errors import PanelError
+from ...mail import history
 from ..context import START_HINT, prepare_home, show_login
 from ..output import c
 
@@ -80,7 +81,8 @@ def cmd_mfa(a):
 
 def cmd_privacy(a):
     if a.action == "export":
-        print(json.dumps({"config": config.public(), "audit_events": audit.tail(5000)}, indent=2))
+        data = {"config": config.public(), "audit_events": audit.tail(5000), "sign_ins": history.panel_logins()}
+        print(json.dumps(data, indent=2))
     else:
         if (
             not a.yes

@@ -37,10 +37,10 @@ The default listener is `0.0.0.0:8800` and uses plain HTTP unless TLS is configu
 - **CLI**: manage the panel, inspect system state, install catalog software, and call extension routes.
 - **Terminal UI**: dashboard, services and software, processes, notifications, and panel controls. On Windows it uses `windows-curses`.
 - **Command console**: interactive shell running as the panel process account. It can be disabled in settings or configuration.
-- **Extensions**: 12 built-in management extensions plus the dashboard and settings (Files, Websites, Docker, Databases, Logs, Processes, Tasks, Firewall, Security, Backups, Services, Desktop). Custom Python extensions can add API routes and declarative GUI sections.
+- **Extensions**: 13 built-in management extensions plus the dashboard and settings (Files, Websites, Docker, Databases, Logs, Processes, Tasks, Firewall, Security, Backups, Services, Desktop, Mail). Custom Python extensions can add API routes and declarative GUI sections.
 - **Websites without nginx**: a built-in site host (static folders, reverse proxy, redirects by Host header, default port 8080) is used when nginx is not installed. HTTPS and WebSockets still need nginx.
 - **Databases**: SQLite works everywhere; MySQL/MariaDB and PostgreSQL appear when installed and can be installed from the Services catalog.
-- **E-mail**: Settings > E-mail holds the SMTP details and a test button; a mail server (Postfix, hMailServer) can be installed from the catalog.
+- **Mail**: inbox and compose, hosted domains, mailboxes, forwarding aliases, DKIM and DNS records (Postfix on Linux), smart host support, sign-in alerts and weekly or monthly access reports with PDF. A local mail server is detected automatically; an outside SMTP service works too. See [docs/MAIL.md](docs/MAIL.md).
 - **Mapped address and domain**: the panel answers at `http://host:8800/whasp/` as well as the bare port (`base_path`), and can be launched at boot under a domain name (`whasp service install`, `whasp domain set`).
 - **Optional Linux desktop session**: TigerVNC/noVNC, Openbox, and xterm installed only after confirmation and resource checks. The browser-based desktop works on Linux and Windows without those packages.
 
@@ -149,6 +149,7 @@ whasp svc NAME start|stop|restart|reload|enable|disable   Manage a watched servi
 whasp call EXT ROUTE key=value                            Call an extension route locally
 whasp config [show] | config set KEY VALUE                 Read or update configuration
 whasp mfa [reset|test-email ADDRESS]                      Check or reset MFA
+whasp mail [status|send ADDRESS|report [ADDRESS]]         Mail status, test message, access report
 whasp privacy export|delete                               Export or delete selected data
 whasp logs [-n COUNT] | notes [-n COUNT]                   Show audit events or notifications
 whasp tui                                                 Open the full-screen terminal UI
@@ -177,7 +178,7 @@ Configuration is stored in `$WHASP_HOME/config.json` when `WHASP_HOME` is set; o
 | `base_path`, `domain` | `/whasp`, empty | Extra path the panel answers at, and the domain it is published under |
 | `site_engine`, `site_port` | `auto`, `8080` | `auto` uses nginx if installed, else the built-in site host on `site_port`; `builtin` forces the built-in one |
 | `job_concurrency` | `1` | Installs/updates run at once (1 = one after another, for small servers) |
-| `smtp`, `desktop` | See defaults in `whasp/config.py` | Mail/MFA and optional Linux desktop settings |
+| `smtp`, `mail`, `desktop` | See defaults in `whasp/core/config.py` | Outside SMTP service, mail server and reports, optional Linux desktop |
 
 Use JSON values when setting structured configuration, for example:
 
@@ -215,11 +216,12 @@ make demo          # disposable local demo on port 8800
 make test-docker   # optional Docker test harness
 ```
 
-The tests cover authentication and MFA, file sandboxing, extension routes, backups, cron validation, audit retention, web assets, static assets, and optional desktop resource gates. The demo and test suite do not require a production server.
+The tests cover authentication and MFA, file sandboxing, extension routes, backups, cron validation, audit retention, mail and reports, settings upgrades, web assets, static assets, and optional desktop resource gates. The demo and test suite do not require a production server.
 
 ## Documentation and Limitations
 
 - [docs/SECURITY.md](docs/SECURITY.md): deployment and security model
+- [docs/MAIL.md](docs/MAIL.md): mail server, sign-in codes and access reports
 - [docs/EXTENSIONS.md](docs/EXTENSIONS.md): extension API and UI schema
 - [experimental/](experimental/README.md): unfinished ideas (panel database framework); not part of the running panel
 - [THIRD_PARTY.md](THIRD_PARTY.md): dependencies and external tools

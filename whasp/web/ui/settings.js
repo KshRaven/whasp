@@ -9,10 +9,7 @@
   const loadSettings = () => req('api/settings');
   const restartAsk = async () => { if (await A.confirm({ title: 'Restart the panel?', text: 'The page reconnects by itself in a few seconds. Running installs are stopped.', ok: 'Restart', icon: 'restart' })) { try { await req('api/panel/restart', 'POST'); toast('Restarting…'); setTimeout(() => location.reload(), 4000); } catch (e) { toast(e.message, true); } } };
 
-  const installMail = async () => {
-    if (!(await A.confirm({ title: 'Install a mail server?', icon: 'mail', ok: 'Install', text: 'Installs Postfix (Linux) or hMailServer (Windows, needs Chocolatey) and points the panel at it. Runs in the background; watch the console. Mail from home or cloud IPs is often marked as spam; an external SMTP service delivers more reliably.' }))) return;
-    try { A.handle(await A.post('services', 'install', { id: 'postfix' }), 'Install mail server'); } catch (e) { toast(e.message, true); }
-  };
+  const openMail = () => A.go('mail');
 
   const tabs = [
     { id: 'account', title: 'Account', icon: 'user', desc: 'The administrator login for this panel.', async build(el) {
@@ -44,7 +41,8 @@
             } }, I('plus'), 'Set up')));
         const em = h('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'E-mail address' });
         const email = card('E-mail code', h('p', { class: 'card-d' }, 'A one-time code is mailed to you at sign-in.'),
-          !st.smtp_configured ? h('div', { class: 'notice warn' }, I('alert'), h('div', {}, h('h3', {}, 'No mail server set up'), h('p', {}, 'E-mail codes need a way to send mail. Install a mail server on this machine, or use an outside SMTP service.'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary sm', onclick: () => A.go('settings', 'email') }, I('mail'), 'Set up e-mail'), h('button', { type: 'button', class: 'sm', onclick: () => installMail() }, I('download'), 'Install a mail server')))) : null,
+          !st.smtp_configured ? h('div', { class: 'notice warn' }, I('alert'), h('div', {}, h('h3', {}, 'No mail server set up'), h('p', {}, 'E-mail codes need a way to send mail. Set up a mail server on this machine from the Mail page, or use an outside SMTP service.'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'primary sm', onclick: openMail }, I('mail'), 'Open the Mail page'), h('button', { type: 'button', class: 'sm', onclick: () => A.go('settings', 'email') }, I('settings'), 'Use an outside SMTP service')))) : null,
+          st.smtp_source === 'local' ? h('p', { class: 'help' }, 'Codes are sent through the mail server on this machine. Choose the sender address on the Mail page.') : null,
           row(st.email ? 'Sent to ' + st.email_address : 'Not set up', badge('', st.email ? 'ok' : '', st.email ? 'On' : 'Off')),
           h('div', { class: 'form-foot' }, st.email ? h('button', { type: 'button', class: 'danger', onclick: async () => { await req('api/mfa/disable', 'POST', { method: 'email' }); toast('Turned off'); paint(); } }, 'Turn off')
             : st.smtp_configured ? [h('div', { class: 'grow' }, em), h('button', { type: 'button', class: 'primary', onclick: async () => {
@@ -65,11 +63,13 @@
         { name: 'password', label: 'Password', type: 'password', placeholder: m.password_set ? 'Saved. Type to replace.' : '', help: 'Stored only on this server.' }]);
       const to = h('input', { type: 'email', placeholder: 'you@example.com', 'aria-label': 'Send a test message to' });
       const save = async () => { const v = f.values(); await req('api/settings', 'POST', { smtp: v }); };
+      const ms = await req('api/mfa/status'), where = { local: 'the mail server on this machine', custom: 'the SMTP server below', none: 'nothing yet' }[ms.smtp_source] || 'nothing yet';
+      el.append(card('Current setup', kv([['Panel mail is sent through', where]]), ms.smtp_source === 'none' ? h('div', { class: 'form-foot' }, h('button', { type: 'button', class: 'primary', onclick: openMail }, I('mail'), 'Set up a mail server')) : null));
       el.append(card('Outgoing mail (SMTP)', h('p', { class: 'card-d' }, 'Use your host’s mail relay, Gmail/Outlook app password, Mailgun, or a mail server on this machine.'), f.el,
         h('div', { class: 'form-foot' }, saveBtn(async () => { await save(); toast('Saved'); }), h('span', { class: 'grow' }), to,
           h('button', { type: 'button', onclick: async () => { try { if (!to.value) return toast('Type an address for the test message', true); await save(); await req('api/settings', 'POST', { mail_test: to.value }); toast('Test message sent. Check the inbox (and spam).'); } catch (e) { toast(e.message, true); } } }, I('mail'), 'Send test'))));
-      el.append(card('Run your own mail server', h('p', { class: 'card-d' }, 'Installs Postfix (Linux) or hMailServer (Windows) as a local service, listed under Services. The panel uses it if no SMTP server is set above.'),
-        h('div', { class: 'form-foot' }, h('button', { type: 'button', class: 'primary', onclick: installMail }, I('download'), 'Install a mail server'), h('button', { type: 'button', onclick: () => A.go('services', 'library') }, I('package'), 'Open the software library'))));
+      el.append(card('Run your own mail server', h('p', { class: 'card-d' }, 'The Mail page installs and configures Postfix (Linux) or hMailServer (Windows), manages domains and mailboxes, and sends, receives and reads mail. It is used whenever no SMTP server is set above.'),
+        h('div', { class: 'form-foot' }, h('button', { type: 'button', class: 'primary', onclick: openMail }, I('mail'), 'Open the Mail page'))));
     } },
     { id: 'appearance', title: 'Appearance', icon: 'sun', desc: 'Looks of this browser only.', build(el) {
       const P = TH.prefs, mk = (k, v, label, extra) => h('button', { type: 'button', class: extra || '', 'aria-pressed': P[k] === v, onclick: e => { TH.set(k, v); A.paintTheme(); el.querySelectorAll(`[data-k="${k}"]`).forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); A.state.paintRail && A.state.paintRail(); } }, label);

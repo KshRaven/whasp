@@ -8,6 +8,7 @@ the server side from it.
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
@@ -80,6 +81,36 @@ def _bin(name):
 
 def _run(*argv, timeout=30):
     return run([_bin(argv[0]) or argv[0], *argv[1:]], timeout=timeout)
+
+
+_SASL_PKG = {"apt": "libsasl2-modules", "dnf": "cyrus-sasl-plain", "zypper": "cyrus-sasl-plain", "pacman": "cyrus-sasl", "apk": "cyrus-sasl"}
+_SASL_INSTALL = {
+    "apt": ["apt-get", "install", "-y", "libsasl2-modules"],
+    "dnf": ["dnf", "install", "-y", "cyrus-sasl-plain"],
+    "zypper": ["zypper", "--non-interactive", "install", "cyrus-sasl-plain"],
+    "pacman": ["pacman", "-S", "--noconfirm", "cyrus-sasl"],
+    "apk": ["apk", "add", "cyrus-sasl"],
+}
+
+
+def sasl_ready():
+    """True when the SASL plain/login plugins Postfix needs to sign in to a relay are installed."""
+    pats = ("/usr/lib*/sasl2/libplain.so*", "/usr/lib/*/sasl2/libplain.so*", "/usr/lib*/sasl2/liblogin.so*", "/usr/lib/*/sasl2/liblogin.so*")
+    return any(glob.glob(x) for x in pats)
+
+
+def _ensure_sasl(notes):
+    if sasl_ready():
+        return
+    pm = plat.pkg_manager()
+    cmd = _SASL_INSTALL.get(pm or "")
+    if not cmd:
+        raise PanelError("Postfix needs the SASL plain-text login plugin to sign in to the smart host. Install the package that provides it, then apply again.", 500)
+    env_cmd = ["env", "DEBIAN_FRONTEND=noninteractive", *cmd] if pm == "apt" else cmd
+    rc, out = run(env_cmd, timeout=240)
+    if rc or not sasl_ready():
+        raise PanelError(f"Could not install {_SASL_PKG[pm]}: {out.strip()[-200:]}", 500)
+    notes.append(f"Installed {_SASL_PKG[pm]} so Postfix can sign in to the smart host.")
 
 
 # ---------------------------------------------------------------- state
@@ -223,6 +254,7 @@ def configure():
             notes.append("Postfix now accepts mail from the internet on port 25 (inet_interfaces = all).")
         r = m.get("relay") or {}
         if r.get("host") and r.get("user"):
+            _ensure_sasl(notes)
             port = int(r.get("port") or 587)
             s.update(
                 relayhost=f"[{r['host']}]:{port}",
@@ -475,6 +507,8 @@ def checks(net=False):
     relay = config.cfg["mail"].get("relay") or {}
     if relay.get("host"):
         out.append(_check("relay", "Smart host", "ok", f"Outgoing mail goes through {relay['host']}."))
+        if relay.get("user") and not sasl_ready():
+            out.append(_check("sasl", "Smart host sign-in support", "bad", "The SASL plain-text plugin is missing. Press Apply settings and it is installed."))
     if net:
         ok = socket_open("gmail-smtp-in.l.google.com", 25, 6)
         out.append(

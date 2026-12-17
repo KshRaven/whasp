@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.1
+- Rewrote docs/MAIL.md as a provider-agnostic mail setup guide, covering port 25 blocks, firewall layering, DNS record quirks and the SASL plugin gap.
+- Fixed smart host sign-in failing with "No worthy mechs found" on servers where Postfix was installed without the SASL plugins. Apply settings now installs them and a health check reports them missing.
+
 ## 0.2.0
 - Added a Mail page: status and health checks, inbox, compose, hosted domains, mailboxes, forwarding aliases, DNS records with a public DNS check, smart host, queue and log.
 - Added Postfix management on Linux with DKIM signing through OpenDKIM, and an OpenDKIM catalog entry.
